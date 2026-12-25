@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-vmpal]
         racket-version: ["9.0", "9.3"]
         # Fast PR feedback: latest Racket on all three OSes, legacy 9.0
         # on Linux. Every main push still exercises the full 3 x 2 matrix.
@@ -29,8 +29,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Bogdanp/setup-racket@v1.15
+        if: runner.os != 'macOS'
         with:
           version: ${{ matrix.racket-version }}
+      - name: Use Racket on the shared macOS runner
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          # Racket is preinstalled in the VMPal macOS virtual machine.
+          version="${{ matrix.racket-version }}"
+          case "$version" in stable|current) version=9.3 ;; esac
+          echo "$HOME/tools/racket-$version/bin" >> "$GITHUB_PATH"
+          if [ -d "$HOME/tools/cmake/CMake.app/Contents/bin" ]; then
+            echo "$HOME/tools/cmake/CMake.app/Contents/bin" >> "$GITHUB_PATH"
+          fi
+          # The system openssl is LibreSSL without Ed25519.
+          if [ -d "$HOME/tools/openssl/bin" ]; then
+            echo "$HOME/tools/openssl/bin" >> "$GITHUB_PATH"
+          fi
       - name: Install package
         run: raco pkg install --auto --no-docs --name switchboard "${{ github.workspace }}"
       - name: Compile
