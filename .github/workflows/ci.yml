@@ -20,23 +20,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-vmpal]
+        os: [[self-hosted, linux, x64], [self-hosted, windows, x64], macos-vmpal]
         racket-version: ["9.0", "9.3"]
         # Fast PR feedback: latest Racket on all three OSes, legacy 9.0
         # on Linux. Every main push still exercises the full 3 x 2 matrix.
-        exclude: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"windows-latest","racket-version":"9.0"},{"os":"macos-latest","racket-version":"9.0"}]' || '[]') }}
     runs-on: ${{ matrix.os }}
+    if: ${{ !(github.event_name == 'pull_request' && ((contains(matrix.os, 'windows')) || (contains(matrix.os, 'macos-latest'))) && matrix.racket-version == '9.0') }}
     steps:
       - uses: actions/checkout@v7
-      - uses: Bogdanp/setup-racket@v1.15
-        if: runner.os != 'macOS'
-        with:
-          version: ${{ matrix.racket-version }}
-      - name: Use Racket on the shared macOS runner
-        if: runner.os == 'macOS'
+      - name: Use the Racket preinstalled on the shared runner
         shell: bash
         run: |
-          # Racket is preinstalled in the VMPal macOS virtual machine.
+          # Racket is preinstalled on every shared self-hosted runner.
           version="${{ matrix.racket-version }}"
           case "$version" in stable|current) version=9.3 ;; esac
           echo "$HOME/tools/racket-$version/bin" >> "$GITHUB_PATH"
@@ -56,12 +51,9 @@ jobs:
 
   quality:
     timeout-minutes: 10
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     steps:
       - uses: actions/checkout@v7
-      - uses: Bogdanp/setup-racket@v1.15
-        with:
-          version: "9.3"
       - name: Install package with documentation
         run: raco pkg install --auto --name switchboard "${{ github.workspace }}"
       - name: Check declared package dependencies
