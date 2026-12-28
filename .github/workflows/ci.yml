@@ -2,8 +2,10 @@ name: CI
 
 on:
   push:
+    paths-ignore: ["README.md", "README.zh-CN.md"]
     branches: [main]
   pull_request:
+    paths-ignore: ["README.md", "README.zh-CN.md"]
 
 permissions:
   contents: read
@@ -20,37 +22,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [[self-hosted, linux, x64], [self-hosted, windows, x64], macos-vmpal]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         racket-version: ["9.0", "9.3"]
         # Fast PR feedback: latest Racket on all three OSes, legacy 9.0
-        # on Linux only. Every main push still exercises the full 3 x 2 matrix.
-        # Job-level `if` has no `matrix` context, so the PR-only cut is an exclude.
-        exclude: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":["self-hosted","windows","x64"],"racket-version":"9.0"},{"os":"macos-vmpal","racket-version":"9.0"}]' || '[]') }}
+        # on Linux. Every main push still exercises the full 3 x 2 matrix.
+        exclude: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"windows-latest","racket-version":"9.0"},{"os":"macos-latest","racket-version":"9.0"}]' || '[]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - name: Use the Racket preinstalled on the shared runner
-        shell: bash
-        run: |
-          # Racket is preinstalled on every shared self-hosted runner.
-          version="${{ matrix.racket-version }}"
-          case "$version" in stable|current) version=9.3 ;; esac
-          echo "$HOME/tools/racket-$version/bin" >> "$GITHUB_PATH"
-          if [ -d "$HOME/tools/cmake/CMake.app/Contents/bin" ]; then
-            echo "$HOME/tools/cmake/CMake.app/Contents/bin" >> "$GITHUB_PATH"
-          fi
-          # The system openssl is LibreSSL without Ed25519.
-          if [ -d "$HOME/tools/openssl/bin" ]; then
-            echo "$HOME/tools/openssl/bin" >> "$GITHUB_PATH"
-          fi
-      # The runner's Racket installation persists between jobs; drop the package
-      # of an earlier run so the current sources are installed fresh.
-      - name: Remove package left by an earlier run
-        shell: bash
-        run: |
-          for scope in installation user; do
-            raco pkg uninstall --force --batch --no-setup --scope "$scope" switchboard 2>/dev/null || true
-          done
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ matrix.racket-version }}
       - name: Install package
         run: raco pkg install --auto --no-docs --name switchboard "${{ github.workspace }}"
       - name: Compile
@@ -60,18 +42,12 @@ jobs:
 
   quality:
     timeout-minutes: 10
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Use the Racket preinstalled on the shared runner
-        shell: bash
-        run: echo "$HOME/tools/racket-9.3/bin" >> "$GITHUB_PATH"
-      - name: Remove package left by an earlier run
-        shell: bash
-        run: |
-          for scope in installation user; do
-            raco pkg uninstall --force --batch --no-setup --scope "$scope" switchboard 2>/dev/null || true
-          done
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: "9.3"
       - name: Install package with documentation
         run: raco pkg install --auto --name switchboard "${{ github.workspace }}"
       - name: Check declared package dependencies
